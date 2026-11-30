@@ -2975,13 +2975,15 @@ function renderMonthlyPlanPanel(){
 function renderMonthlyPlanTable(){
   const pp=(typeof PLAN_PROJECTS!=='undefined'&&PLAN_PROJECTS)||[];
   if(!pp.length) return '';
-  // 分组：month(int) -> [projects]；null -> 未排期
+  // 分组：year-month 组合键 -> [projects]（跨年必须带年份，否则 2026/12 会被 2027/1 盖掉）
+  // 排序：按时间先后（2026-12 → 2027-01 → 2027-02 → ...），未排期置底
   const groups={};
   pp.forEach(p=>{
-    const m=(p.month!=null)?p.month:'__unscheduled__';
-    (groups[m]=groups[m]||[]).push(p);
+    const y=p.year, m=p.month;
+    const key=(y!=null && m!=null)?(y+'-'+String(m).padStart(2,'0')):'__unscheduled__';
+    (groups[key]=groups[key]||[]).push(p);
   });
-  const monthKeys=Object.keys(groups).filter(k=>k!=='__unscheduled__').map(Number).sort((a,b)=>a-b);
+  const monthKeys=Object.keys(groups).filter(k=>k!=='__unscheduled__').sort((a,b)=>a.localeCompare(b));
   if(groups['__unscheduled__']) monthKeys.push('__unscheduled__');
   function qty(v){ const n=parseFloat(v); return (n&&n>0)?n.toFixed(0):'—'; }
   // 同月内按项目名合并：各类型数量求和，学校/团队/完成时间取首个
@@ -2999,17 +3001,20 @@ function renderMonthlyPlanTable(){
   }
   let html='<div class="mp-section" id="sec-monthly-plan">'+
     '<div class="mp-title">📅 项目排期表 <span style="font-size:12px;font-weight:400;color:#94a3b8">(按项目汇总各类型数量)</span></div>';
-  monthKeys.forEach(mon=>{
-    const list=mergeList(groups[mon]);
-    const isUnsched=(mon==='__unscheduled__');
-    const title=isUnsched?'未排期':(mon+'月计划');
-    const mClass=isUnsched?'mp-m0':('mp-m'+(mon>8?8:mon));
-    html+='<div class="mp-month-block" data-month="'+(isUnsched?'unscheduled':mon)+'">'+
+  monthKeys.forEach(key=>{
+    const list=mergeList(groups[key]);
+    const isUnsched=(key==='__unscheduled__');
+    const parts=isUnsched?['','']:key.split('-');
+    const yy=parts[0], mm=parseInt(parts[1],10);
+    const title=isUnsched?'未排期':(yy+'年'+mm+'月计划');
+    const mClass=isUnsched?'mp-m0':('mp-m'+(mm>8?8:mm));
+    const domKey=isUnsched?'unscheduled':key;
+    html+='<div class="mp-month-block" data-month="'+domKey+'">'+
       '<div class="mp-month-header '+mClass+'" onclick="var body=this.nextElementSibling;var c=this.classList.toggle(\'collapsed\');body.style.display=c?\'none\':\'\'">'+
         '<span>📆 '+title+'</span>'+
         '<span style="font-size:12px;font-weight:400;opacity:0.85">'+list.length+' 个项目</span>'+
         '<span class="mp-toggle">▼</span></div>'+
-      '<div class="mp-table-wrap"><table class="mp-table" id="mp-table-'+(isUnsched?'unscheduled':mon)+'"><thead><tr>'+
+      '<div class="mp-table-wrap"><table class="mp-table" id="mp-table-'+domKey+'"><thead><tr>'+
         '<th style="width:28px">#</th>'+
         '<th style="text-align:left;min-width:80px">学校</th>'+
         '<th style="text-align:left;min-width:220px">项目名称</th>'+
