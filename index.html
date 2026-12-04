@@ -2768,7 +2768,6 @@ function buildCaseCards(){
     const cShownUn=Math.max(0,rawTopC-sixC);          // 未归类行显示的成本
     const topC=sixC+cShownUn;                         // 顶部=六类显示+未归类显示，恒等对平
     h+='<div class="case-detail-card">';
-    // 表头两行：标签行 + 项目名/工时/成本金额(占比)，与明细表同表严格对齐
     h+='<table class="case-detail-table"><colgroup><col style="width:21%"><col style="width:13%"><col style="width:20%"><col style="width:46%"></colgroup><thead>';
     // 单行表头：项目名与工时/成本同行，项目名自适应换行，避免撑宽表格挤掉数据列
     h+='<tr><th colspan="2" class="cdh-name" title="'+c.name+'">'+c.name+'</th>'
