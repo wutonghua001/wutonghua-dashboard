@@ -2786,7 +2786,7 @@ function buildCaseCards(){
         +'<td>'+(has?'¥'+cShown.toLocaleString()+'.00':'—')+'</td></tr>';
     });
     h+='</tbody></table>';
-    h+='<div class="case-detail-foot">记录条数 '+(c.records||0)+' · 参与团队 '+(c.teams||[]).join('、')+' · 成本=工时×'+((PROJECT_CASES.hourly_rate)||43.75)+'，项目金额引用01项目数据录入；数量/工时口径按2026年数据底版+数据底版两表聚合；未归类=未计入以上六类的工时（拍摄/比赛/交互界面/配套资源等），各类工时与成本合计=项目总工时与总成本</div>';
+    h+='<div class="case-detail-foot">记录条数 '+(c.records||0)+' · 参与团队 '+(c.teams||[]).join('、')+' · 成本=工时×'+((PROJECT_CASES.hourly_rate)||43.75)+'，项目金额引用01项目数据录入；数量/工时口径按2026年数据底版+数据底版两表聚合；未归类=不属于以上六类的工时（教学能力比赛/其他比赛/课堂创新大赛/参赛课件/图例绘制等），各类工时与成本合计=项目总工时与总成本</div>';
     h+='</div>';
   });
   h+='</div>';
