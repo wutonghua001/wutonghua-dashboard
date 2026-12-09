@@ -2803,28 +2803,36 @@ function exportCaseCompareCSV(){
   const cases=PROJECT_CASES.cases;
   const sel=caseSelected.map(i=>cases[i]).filter(Boolean);
   if(!sel.length){showToast('请先选择要导出的项目','error');return;}
-  const DETAIL=[['视频类资源','视频类资源'],['课程课件','课程课件'],['二维动画','二维动画'],['交互功能','交互功能'],['数字教材排版','数字教材排版'],['虚拟仿真','虚拟仿真'],['未归类','未归类']];
+  const DETAIL=[['视频类资源','视频类资源'],['课程课件','课程课件'],['二维动画','二维动画'],['交互功能','交互功能'],['数字教材排版','数字教材排版'],['虚拟仿真','虚拟仿真'],['未归类','未归类（过程/其他类型）']];
   const NL='\n';
   const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';
-  const r1=v=>Math.round((Number(v)||0)*10)/10;
-  const r2=v=>Math.round((Number(v)||0)*100)/100;
+  const fmtN=v=>(Math.round((Number(v)||0)*10)/10).toLocaleString();
   const ts=new Date().toISOString().slice(0,10);
   let csv='';
-  // 表头：项目概览 + 每类数量/工时/成本
-  const head=['项目名称','总工时(h)','总成本(元)','项目金额(元)','成本占金额比','记录条数','参与团队'];
-  DETAIL.forEach(([k,label])=>{head.push(label+'-数量',label+'-工时(h)',label+'-成本(元)');});
-  csv+=head.map(q).join(',')+NL;
-  sel.forEach(c=>{
+  // 与仪表盘卡片完全一致的排版：每项目一张表（表头=项目名|工时|成本&金额，下面7类明细，末尾脚注）
+  sel.forEach((c,ci)=>{
     const d=c.detail||{}, amount=Number(c.amount)||0;
-    const rate=amount>0?(r2(c.cost/amount*100)).toFixed(1)+'%':'';
-    const row=[c.name,r1(c.hours),r2(c.cost),amount?r2(amount):'',rate,c.records||0,(c.teams||[]).join('、')];
-    DETAIL.forEach(([k])=>{
-      const x=d[k]||{qty:0,hours:0,cost:0};
-      row.push(r1(x.qty)?r1(x.qty):'',r1(x.hours)?r1(x.hours):'',r2(x.cost)?r2(x.cost):'');
+    const rate=amount>0?(c.cost/amount*100).toFixed(1)+'%':'';
+    // 卡片同款成本取整补偿：六类各自取整求和，未归类吸收差额，顶部=明细显示之和
+    const rawTopC=Math.round(c.cost||0);
+    const sixC=DETAIL.filter(x=>x[0]!=='未归类').reduce((a,[k])=>a+Math.round((d[k]||{}).cost||0),0);
+    const cShownUn=Math.max(0,rawTopC-sixC);
+    const topC=sixC+cShownUn;
+    // 表头行：项目名(卡片跨2列) | 工时 | 成本/项目金额（含占比）
+    csv+=[q(c.name),q(''),q((c.hours||0).toFixed(1)+'h'),
+          q((amount?topC.toLocaleString():'—')+'/'+(amount?Math.round(amount).toLocaleString():'—')+(rate?'（'+rate+'）':''))].join(',')+NL;
+    // 7 类明细：类别 | 数量 | 工时 | 成本
+    DETAIL.forEach(([key,label])=>{
+      const x=d[key]||{qty:0,hours:0,cost:0};
+      const has=(x.qty||0)>0||(x.hours||0)>0||(key==='未归类'&&cShownUn>0);
+      const qShow=(x.qty||0)>0?fmtN(x.qty):'—';
+      const cShown=(key==='未归类')?cShownUn:Math.round(x.cost||0);
+      csv+=[q(label),q(has?qShow:'—'),q(has?fmtN(x.hours)+'h':'—'),q(has?'¥'+cShown.toLocaleString()+'.00':'—')].join(',')+NL;
     });
-    csv+=row.map(q).join(',')+NL;
+    // 脚注行（与卡片一致）
+    csv+=[q('记录条数 '+(c.records||0)+' · 参与团队 '+(c.teams||[]).join('、')+' · 成本=工时×'+((PROJECT_CASES.hourly_rate)||43.75)+'，项目金额引用01项目数据录入；数量/工时口径按2026年数据底版+数据底版两表聚合；未归类=不属于以上六类的工时（教学能力比赛/其他比赛/课堂创新大赛/参赛课件/图例绘制等），各类工时与成本合计=项目总工时与总成本'),q(''),q(''),q('')].join(',')+NL;
+    if(ci<sel.length-1) csv+=NL;  // 项目之间空一行，模拟卡片间隙
   });
-  csv+=NL+q('说明：成本=工时×'+((PROJECT_CASES.hourly_rate)||43.75)+'；数量按产出类型计数，拍摄/配套资源/二维绘图/课件板式等只归工时不计数量；未归类=不属于以上六类的工时，各类工时与成本合计=项目总工时与总成本。')+NL;
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
