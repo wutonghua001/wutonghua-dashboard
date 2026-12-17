@@ -3362,6 +3362,7 @@ function renderDeliveryCenter(){
     '<div class="search-wrap" style="position:relative"><input type="text" id="dcSearchInput" placeholder="搜索项目/学校/教材/合同/经理..." autocomplete="off" value="'+esc(dcFilters.search)+'" oninput="onDeliverySearchInput(this.value)" onkeydown="dcDDKey(event)" onfocus="onDeliverySearchInput(this.value)"><div class="search-suggest" id="dcSearchSuggest"></div></div>'+
     '<button class="btn btn-outline btn-sm" onclick="dcFilters={ptype:\'\',school:\'\',search:\'\'};renderDeliveryCenter()">🔄 重置</button>'+
     '<button class="btn btn-outline btn-sm" onclick="exportDeliveryCSV()">📥 导出CSV</button>'+
+    '<button class="btn btn-outline btn-sm" onclick="exportDeliveryXls()" style="border-color:#2d6a9f;color:#1a3a5c;font-weight:600">📊 导出表格</button>'+
     '</div></div>';
   // 表格（浅色主题，与页面其它表格一致）；放在具名容器里，搜索时只刷新它
   html+='<div class="dc-table-wrap" id="dcTableBox" style="overflow:auto;max-height:72vh;border:1px solid #e2e8f0;border-radius:8px;background:#fff">'+
@@ -3397,6 +3398,29 @@ function exportDeliveryCSV(){
   document.body.appendChild(a);a.click();document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
   if(typeof showToast==='function') showToast('已导出 '+filtered.length+' 行');
+}
+// 导出为带样式/数值的 Excel（.xls，实为 HTML 表格，Excel/WPS 可直接打开，格式与页面一致）
+function exportDeliveryXls(){
+  const r=dcTableHTML();
+  const css='<style>'+
+    'table{border-collapse:collapse}'+
+    'td,th{border:1px solid #e2e8f0;font-family:"Microsoft YaHei",Arial,sans-serif;padding:6px 10px}'+
+    '</style>';
+  // 复用页面表格 HTML：去掉 sticky 定位与窄列截断（Excel 里无意义），保留内联配色/千分位数值
+  let tbl=r.html
+    .replace(/position:sticky;/g,'')
+    .replace(/max-width:\d+px;overflow:hidden;text-overflow:ellipsis;/g,'');
+  // 用 Excel 兼容的 HTML 文档包裹；加 BOM 保证中文不乱码
+  const html='\ufeff<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'+
+    '<head><meta charset="UTF-8">'+css+'</head><body>'+tbl+'</body></html>';
+  const blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  a.download='交付中心建设中_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.xls';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+  if(typeof showToast==='function') showToast('已导出 '+r.count+' 行（含格式）');
 }
 
 // v10.26 2026-08-24：月度计划独立面板渲染（从甘特图内迁出为顶级 tab）
