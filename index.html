@@ -3207,7 +3207,7 @@ function onDeliverySearchInput(val){
   if(!box) return;
   const q=(val||'').trim().toLowerCase();
   dcFilters.search=val||'';
-  if(!q){ box.style.display='none'; box.innerHTML=''; dcDDIndex=-1; renderDeliveryCenter(); return; }
+  if(!q){ box.style.display='none'; box.innerHTML=''; dcDDIndex=-1; refreshDeliveryTable(); return; }
   const dc=(typeof DELIVERY_CENTER!=='undefined'&&DELIVERY_CENTER)||{rows:[]};
   const seen={}, matches=[];
   (dc.rows||[]).forEach(r=>{
@@ -3220,10 +3220,11 @@ function onDeliverySearchInput(val){
   const top=matches.slice(0,20);
   if(!top.length){ box.style.display='none'; box.innerHTML=''; dcDDIndex=-1; }
   else{
-    box.innerHTML=top.map((m,i)=>'<div class="search-suggest-item" data-i="'+i+'" onmousedown="dcDDSelect('+i+',event)">'+esc(m.proj)+(m.school?' <span style="color:#999;font-size:12px">'+esc(m.school)+'</span>':'')+'</div>').join('');
+    const _e=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    box.innerHTML=top.map((m,i)=>'<div class="search-suggest-item" data-i="'+i+'" onmousedown="dcDDSelect('+i+',event)">'+_e(m.proj)+(m.school?' <span style="color:#999;font-size:12px">'+_e(m.school)+'</span>':'')+'</div>').join('');
     box.style.display='block'; dcDDIndex=-1;
   }
-  renderDeliveryCenter();
+  refreshDeliveryTable();
 }
 function dcDDFocus(){
   const box=document.getElementById('dcSearchSuggest'); if(!box) return;
@@ -3238,7 +3239,7 @@ function dcDDSelect(i,ev){
   dcFilters.search=txt;
   const inp=document.getElementById('dcSearchInput'); if(inp) inp.value=txt;
   box.style.display='none'; box.innerHTML=''; dcDDIndex=-1;
-  renderDeliveryCenter();
+  refreshDeliveryTable();
 }
 function dcDDKey(ev){
   const box=document.getElementById('dcSearchSuggest');
@@ -3248,6 +3249,65 @@ function dcDDKey(ev){
   else if(ev.key==='ArrowUp'){ if(!open||!items.length) return; ev.preventDefault(); dcDDIndex=Math.max(dcDDIndex-1,0); dcDDFocus(); }
   else if(ev.key==='Enter'){ if(open&&dcDDIndex>=0){ ev.preventDefault(); dcDDSelect(dcDDIndex); } }
   else if(ev.key==='Escape'){ if(box){ box.style.display='none'; dcDDIndex=-1; } }
+}
+// 仅生成/刷新表格区（不重建搜索框，避免输入时焦点丢失）
+function dcTableHTML(){
+  const dc=(typeof DELIVERY_CENTER!=='undefined'&&DELIVERY_CENTER)||{headers:[],rows:[],stats:{}};
+  const headers=dc.headers||[], rows=dc.rows||[];
+  const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const numCols=new Set(['数字/千字','书号费用','组稿费用','审稿费用','校对费用','纸质教材排版','数字教材上传（工时）','资源脚本编写（工时）','资源制作工时','人工费']);
+  function fmt(v){
+    if(v===''||v==null) return '—';
+    const n=parseFloat(v);
+    if(isNaN(n)) return esc(v);
+    return Number.isInteger(n)?n.toLocaleString():n.toLocaleString(undefined,{maximumFractionDigits:2});
+  }
+  const kw=dcFilters.search.trim().toLowerCase();
+  const filtered=rows.filter(r=>{
+    if(dcFilters.ptype && r['项目类型']!==dcFilters.ptype) return false;
+    if(dcFilters.school && r['学校名称']!==dcFilters.school) return false;
+    if(kw){
+      const hay=(r['项目名称（梧桐智企）']+' '+r['学校名称']+' '+r['教材名称']+' '+r['合同编号']+' '+r['业务经理']).toLowerCase();
+      if(hay.indexOf(kw)<0) return false;
+    }
+    return true;
+  });
+  const sums={};
+  headers.forEach(h=>{ if(numCols.has(h)) sums[h]=0; });
+  filtered.forEach(r=>headers.forEach(h=>{ if(numCols.has(h)) sums[h]+=(parseFloat(r[h])||0); }));
+  const narrowCols={'学校名称':130,'项目名称（梧桐智企）':200,'教材名称':140};
+  let t='<table class="dc-table" style="border-collapse:collapse;width:max-content;min-width:100%;font-size:12px;color:#333">'+
+    '<thead><tr style="position:sticky;top:0;z-index:2;background:#f1f5f9">';
+  headers.forEach(h=>{
+    t+='<th style="padding:8px 10px;border-bottom:2px solid #cbd5e1;border-right:1px solid #e8edf3;white-space:nowrap;text-align:'+(numCols.has(h)?'right':'left')+';color:#475569;font-weight:600">'+esc(h)+'</th>';
+  });
+  t+='</tr></thead><tbody>';
+  filtered.forEach((r,ri)=>{
+    t+='<tr style="background:'+(ri%2?'#f8fafc':'#ffffff')+'">';
+    headers.forEach(h=>{
+      const isNum=numCols.has(h);
+      const v=isNum?fmt(r[h]):esc(r[h]);
+      let style='padding:6px 10px;border-bottom:1px solid #eef0f3;border-right:1px solid #f0f2f5;white-space:nowrap;text-align:'+(isNum?'right':'left')+';'+(isNum?'font-variant-numeric:tabular-nums;':'')+'color:#333;'+(v==='—'?'color:#b8c0cb;':(h==='资源制作工时'?'color:#2d6a9f;font-weight:600;':''));
+      let cell=v;
+      if(narrowCols[h]){ style+='max-width:'+narrowCols[h]+'px;overflow:hidden;text-overflow:ellipsis;'; cell='<span title="'+esc(r[h]||'')+'">'+v+'</span>'; }
+      if(h==='项目类型' && r[h]) cell='<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:#e8f2fb;color:#1a3a5c;font-size:11px;white-space:nowrap">'+esc(r[h])+'</span>';
+      t+='<td style="'+style+'">'+cell+'</td>';
+    });
+    t+='</tr>';
+  });
+  t+='<tr style="background:#e8f0f8;font-weight:700;position:sticky;bottom:0;z-index:1">';
+  headers.forEach((h,i)=>{
+    const isNum=numCols.has(h);
+    const v=i===0?'合计':(isNum?(sums[h]?fmt(sums[h]):'—'):'');
+    t+='<td style="padding:8px 10px;border-top:2px solid #cbd5e1;border-right:1px solid #d8e2ee;white-space:nowrap;text-align:'+(isNum?'right':'left')+';color:#1a3a5c">'+v+'</td>';
+  });
+  t+='</tr></tbody></table>';
+  return {html:t, count:filtered.length};
+}
+function refreshDeliveryTable(){
+  const box=document.getElementById('dcTableBox'); if(!box) return;
+  const r=dcTableHTML(); box.innerHTML=r.html;
+  const kpi=document.getElementById('dcKpiCount'); if(kpi) kpi.textContent=r.count;
 }
 function renderDeliveryCenter(){
   const panel=document.getElementById('panel-delivery-center');
@@ -3290,7 +3350,7 @@ function renderDeliveryCenter(){
     '<div class="card" style="border-left:4px solid #2d6a9f;padding-left:16px"><div class="card-title">交付项目</div><div class="card-value">'+(stats.projects||0)+'</div><div class="card-sub">展开 '+rows.length+' 行明细</div></div>'+
     '<div class="card" style="border-left:4px solid #27ae60;padding-left:16px"><div class="card-title">匹配教材项目</div><div class="card-value">'+(stats.matched_books||0)+'</div><div class="card-sub">共 '+rows.filter(r=>r['教材名称']).length+' 本教材</div></div>'+
     '<div class="card" style="border-left:4px solid #f39c12;padding-left:16px"><div class="card-title">有财务工时项目</div><div class="card-value">'+(stats.with_hours||0)+'</div><div class="card-sub">来自03财务看板 H列</div></div>'+
-    '<div class="card" style="border-left:4px solid #8e44ad;padding-left:16px"><div class="card-title">当前显示</div><div class="card-value">'+filtered.length+'</div><div class="card-sub">行 / 共 '+rows.length+' 行</div></div>'+
+    '<div class="card" style="border-left:4px solid #8e44ad;padding-left:16px"><div class="card-title">当前显示</div><div class="card-value" id="dcKpiCount">'+filtered.length+'</div><div class="card-sub">行 / 共 '+rows.length+' 行</div></div>'+
     '</div>';
   // 筛选器
   html+='<div class="filters" style="margin-bottom:12px"><div class="project-filters">'+
@@ -3303,44 +3363,9 @@ function renderDeliveryCenter(){
     '<button class="btn btn-outline btn-sm" onclick="dcFilters={ptype:\'\',school:\'\',search:\'\'};renderDeliveryCenter()">🔄 重置</button>'+
     '<button class="btn btn-outline btn-sm" onclick="exportDeliveryCSV()">📥 导出CSV</button>'+
     '</div></div>';
-  // 表格（浅色主题，与页面其它表格一致）
-  html+='<div class="dc-table-wrap" style="overflow:auto;max-height:72vh;border:1px solid #e2e8f0;border-radius:8px;background:#fff">'+
-    '<table class="dc-table" style="border-collapse:collapse;width:max-content;min-width:100%;font-size:12px;color:#333">'+
-    '<thead><tr style="position:sticky;top:0;z-index:2;background:#f1f5f9">';
-  headers.forEach(h=>{
-    html+='<th style="padding:8px 10px;border-bottom:2px solid #cbd5e1;border-right:1px solid #e8edf3;white-space:nowrap;text-align:'+(numCols.has(h)?'right':'left')+';color:#475569;font-weight:600">'+esc(h)+'</th>';
-  });
-  html+='</tr></thead><tbody>';
-  // 需缩窄并以 title 显示全称的列（部门项目列表同款）
-  const narrowCols={'学校名称':130,'项目名称（梧桐智企）':200,'教材名称':140};
-  filtered.forEach((r,ri)=>{
-    html+='<tr style="background:'+(ri%2?'#f8fafc':'#ffffff')+'">';
-    headers.forEach(h=>{
-      const isNum=numCols.has(h);
-      const v=isNum?fmt(r[h],h):esc(r[h]);
-      // 空单元格弱化显示
-      let style='padding:6px 10px;border-bottom:1px solid #eef0f3;border-right:1px solid #f0f2f5;white-space:nowrap;text-align:'+(isNum?'right':'left')+';'+(isNum?'font-variant-numeric:tabular-nums;':'')+'color:#333;'+(v==='—'?'color:#b8c0cb;':(h==='资源制作工时'?'color:#2d6a9f;font-weight:600;':''));
-      let cell=v;
-      if(narrowCols[h]){
-        style+='max-width:'+narrowCols[h]+'px;overflow:hidden;text-overflow:ellipsis;';
-        cell='<span title="'+esc(r[h]||'')+'">'+v+'</span>';
-      }
-      // 项目类型 = 蓝色标签（部门项目列表 chip 风格）
-      if(h==='项目类型' && r[h]){
-        cell='<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:#e8f2fb;color:#1a3a5c;font-size:11px;white-space:nowrap">'+esc(r[h])+'</span>';
-      }
-      html+='<td style="'+style+'">'+cell+'</td>';
-    });
-    html+='</tr>';
-  });
-  // 合计行
-  html+='<tr style="background:#e8f0f8;font-weight:700;position:sticky;bottom:0;z-index:1">';
-  headers.forEach((h,i)=>{
-    const isNum=numCols.has(h);
-    const v=i===0?'合计':(isNum?(sums[h]?fmt(sums[h],h):'—'):'');
-    html+='<td style="padding:8px 10px;border-top:2px solid #cbd5e1;border-right:1px solid #d8e2ee;white-space:nowrap;text-align:'+(isNum?'right':'left')+';color:#1a3a5c">'+v+'</td>';
-  });
-  html+='</tr></tbody></table></div>';
+  // 表格（浅色主题，与页面其它表格一致）；放在具名容器里，搜索时只刷新它
+  html+='<div class="dc-table-wrap" id="dcTableBox" style="overflow:auto;max-height:72vh;border:1px solid #e2e8f0;border-radius:8px;background:#fff">'+
+    dcTableHTML().html+'</div>';
   html+='<div style="font-size:12px;color:#64748b;margin-top:10px;line-height:1.7">'+
     '数据来源：① 2026年交付中心项目登记表 / 工作表1（项目级字段 + 展开行数）　② 产品部2026年教材建设清单 / 教材统计（按合同编号匹配的教材明细）　③ 2024-2026年项目汇总表 / 03财务看板 H列（资源制作工时）。<br>'+
     '展开规则：每个项目按其「行数」展开，教材明细按合同编号对应教材逐行填入；人工费取该项目财务看板工时。'+(gen?'　数据更新：'+gen:'')+'</div>';
